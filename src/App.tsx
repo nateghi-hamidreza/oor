@@ -1,9 +1,12 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { readSamples, SAMPLE_RATE } from './audio'
+import { transcribe } from './transcribe'
 
 function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
+  const [transcript, setTranscript] = useState<string | null>(null)
+  const [isTranscribing, setIsTranscribing] = useState(false)
   const latestFile = useRef<File | null>(null)
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -13,10 +16,22 @@ function App() {
     if (audioUrl) URL.revokeObjectURL(audioUrl)
     setAudioUrl(URL.createObjectURL(file))
     setSamples(null)
+    setTranscript(null)
     latestFile.current = file
 
     const newSamples = await readSamples(file)
     if (latestFile.current === file) setSamples(newSamples)
+  }
+
+  async function handleTranscribe() {
+    if (!samples) return
+
+    setIsTranscribing(true)
+    try {
+      setTranscript(await transcribe(samples))
+    } finally {
+      setIsTranscribing(false)
+    }
   }
 
   return (
@@ -29,16 +44,29 @@ function App() {
         id="audio-file"
         type="file"
         accept="audio/*"
+        disabled={isTranscribing}
         onChange={handleFileChange}
       />
 
       {audioUrl && <audio controls src={audioUrl} />}
 
       {samples && (
-        <p>
-          {(samples.length / SAMPLE_RATE).toFixed(1)} seconds of audio ={' '}
-          {samples.length.toLocaleString('en')} numbers
-        </p>
+        <>
+          <p>
+            {(samples.length / SAMPLE_RATE).toFixed(1)} seconds of audio ={' '}
+            {samples.length.toLocaleString('en')} numbers
+          </p>
+          <button onClick={handleTranscribe} disabled={isTranscribing}>
+            {isTranscribing ? 'Transcribing…' : 'Transcribe'}
+          </button>
+        </>
+      )}
+
+      {transcript !== null && (
+        <section>
+          <h2>Transcript</h2>
+          <p>{transcript || 'No speech found.'}</p>
+        </section>
       )}
     </main>
   )
