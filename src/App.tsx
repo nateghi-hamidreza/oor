@@ -1,8 +1,9 @@
 import { useRef, useState, type ChangeEvent } from 'react'
+import { findActionItems } from './actions'
 import { readSamples } from './audio'
+import SegmentList from './SegmentList'
 import { summarize } from './summarize'
 import Summary from './Summary'
-import { formatTime } from './time'
 import { transcribe } from './transcribe'
 import type { Progress, Segment } from './types'
 
@@ -23,6 +24,7 @@ function App() {
   const player = useRef<HTMLAudioElement>(null)
   const latestFile = useRef<File | null>(null)
   const isBusy = progress !== null
+  const actionItems = findActionItems(transcript ?? [])
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -112,23 +114,19 @@ function App() {
 
       {summary && <Summary text={summary} />}
 
+      {transcript && transcript.length > 0 && (
+        <section>
+          <h2>Possible action items</h2>
+          {actionItems.length === 0 && <p>No action items found.</p>}
+          <SegmentList segments={actionItems} onPlayFrom={playFrom} />
+        </section>
+      )}
+
       {transcript && (
         <section>
           <h2>Transcript</h2>
           {transcript.length === 0 && <p>No speech found.</p>}
-          <ol>
-            {transcript.map((segment, index) => (
-              <li key={index}>
-                <button
-                  aria-label={`Play from ${formatTime(segment.start)}`}
-                  onClick={() => playFrom(segment.start)}
-                >
-                  {formatTime(segment.start)}
-                </button>
-                <span>{segment.text}</span>
-              </li>
-            ))}
-          </ol>
+          <SegmentList segments={transcript} onPlayFrom={playFrom} />
         </section>
       )}
     </main>
