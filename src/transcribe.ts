@@ -1,10 +1,11 @@
-import type { Progress, Segment, WhisperReply } from './whisper.worker'
+import type { Progress, Segment } from './types'
+import type { WhisperReply } from './whisper.worker'
 
 const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), {
   type: 'module',
 })
 
-// Handles one recording at a time: the page disables its button while we work.
+// Handles one recording at a time: the page disables its buttons while we work.
 export function transcribe(
   samples: Float32Array,
   onProgress: (progress: Progress) => void,

@@ -33,12 +33,10 @@ progress {
   width: 100%;
 }
 
-button + label {
-  margin-top: 1rem;
-}
-
-main > button {
-  margin-top: 1rem;
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
 }
 
 ol {
@@ -46,7 +44,7 @@ ol {
   list-style: none;
 }
 
-li {
+ol li {
   display: grid;
   grid-template-columns: 4rem 1fr;
   gap: 1rem;
@@ -54,7 +52,7 @@ li {
   margin-bottom: 0.5rem;
 }
 
-li button {
+ol button {
   font-variant-numeric: tabular-nums;
 }
 

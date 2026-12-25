@@ -1,23 +1,27 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import AskModel from './AskModel'
 import { readSamples } from './audio'
+import { summarize } from './summarize'
+import Summary from './Summary'
 import { formatTime } from './time'
 import { transcribe } from './transcribe'
-import type { Progress, Segment } from './whisper.worker'
+import type { Progress, Segment } from './types'
 
 const STAGE_LABELS = {
-  loading: 'Loading the speech model',
+  'loading-speech': 'Loading the speech model',
   transcribing: 'Transcribing',
+  'loading-language': 'Loading the language model',
+  summarizing: 'Summarizing',
 }
 
 function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
   const [transcript, setTranscript] = useState<Segment[] | null>(null)
+  const [summary, setSummary] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
   const player = useRef<HTMLAudioElement>(null)
   const latestFile = useRef<File | null>(null)
-  const isTranscribing = progress !== null
+  const isBusy = progress !== null
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -27,6 +31,7 @@ function App() {
     setAudioUrl(URL.createObjectURL(file))
     setSamples(null)
     setTranscript(null)
+    setSummary('')
     latestFile.current = file
 
     const newSamples = await readSamples(file)
@@ -36,9 +41,24 @@ function App() {
   async function handleTranscribe() {
     if (!samples) return
 
-    setProgress({ stage: 'loading', fraction: 0 })
+    setTranscript(null)
+    setSummary('')
+    setProgress({ stage: 'loading-speech', fraction: 0 })
     try {
       setTranscript(await transcribe(samples, setProgress))
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  async function handleSummarize() {
+    if (!transcript) return
+
+    setSummary('')
+    setProgress({ stage: 'loading-language', fraction: 0 })
+    try {
+      const text = transcript.map((segment) => segment.text).join(' ')
+      await summarize(text, setProgress, setSummary)
     } finally {
       setProgress(null)
     }
@@ -61,24 +81,35 @@ function App() {
         id="audio-file"
         type="file"
         accept="audio/*"
-        disabled={isTranscribing}
+        disabled={isBusy}
         onChange={handleFileChange}
       />
 
       {audioUrl && <audio ref={player} controls src={audioUrl} />}
 
       {samples && (
-        <button onClick={handleTranscribe} disabled={isTranscribing}>
-          Transcribe
-        </button>
+        <div className="actions">
+          <button onClick={handleTranscribe} disabled={isBusy}>
+            Transcribe
+          </button>
+          {transcript && transcript.length > 0 && (
+            <button onClick={handleSummarize} disabled={isBusy}>
+              Summarize
+            </button>
+          )}
+        </div>
       )}
 
       {progress && (
         <label>
-          {STAGE_LABELS[progress.stage]}: {Math.floor(progress.fraction * 100)}%
+          {STAGE_LABELS[progress.stage]}
+          {progress.fraction !== undefined &&
+            `: ${Math.floor(progress.fraction * 100)}%`}
           <progress value={progress.fraction} />
         </label>
       )}
+
+      {summary && <Summary text={summary} />}
 
       {transcript && (
         <section>
@@ -99,8 +130,6 @@ function App() {
           </ol>
         </section>
       )}
-
-      <AskModel />
     </main>
   )
 }

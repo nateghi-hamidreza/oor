@@ -5,16 +5,7 @@ import {
   type WhisperTokenizer,
 } from '@huggingface/transformers'
 import { SAMPLE_RATE } from './audio'
-
-export type Progress = {
-  stage: 'loading' | 'transcribing'
-  fraction: number // from 0 to 1
-}
-
-export type Segment = {
-  start: number // in seconds
-  text: string
-}
+import type { Progress, Segment } from './types'
 
 export type WhisperReply =
   | { progress: Progress }
@@ -66,7 +57,8 @@ async function loadWhisper() {
       dtype: 'q8',
       progress_callback: (info) => {
         if (info.status !== 'progress_total') return
-        reply({ progress: { stage: 'loading', fraction: info.progress / 100 } })
+        const fraction = info.progress / 100
+        reply({ progress: { stage: 'loading-speech', fraction } })
       },
     },
   )
