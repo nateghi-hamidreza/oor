@@ -11,9 +11,14 @@ export type Progress = {
   fraction: number // from 0 to 1
 }
 
+export type Segment = {
+  start: number // in seconds
+  text: string
+}
+
 export type WhisperReply =
   | { progress: Progress }
-  | { text: string }
+  | { segments: Segment[] }
   | { error: string }
 
 const CHUNK_SECONDS = 30
@@ -24,7 +29,7 @@ let finishedChunks = 0
 
 self.onmessage = async (event: MessageEvent<Float32Array>) => {
   try {
-    reply({ text: await transcribe(event.data) })
+    reply({ segments: await transcribe(event.data) })
   } catch (error) {
     reply({ error: String(error) })
   }
@@ -34,7 +39,7 @@ function reply(message: WhisperReply) {
   self.postMessage(message)
 }
 
-async function transcribe(samples: Float32Array): Promise<string> {
+async function transcribe(samples: Float32Array): Promise<Segment[]> {
   whisper ??= await loadWhisper()
   finishedChunks = 0
 
@@ -47,7 +52,9 @@ async function transcribe(samples: Float32Array): Promise<string> {
     streamer: createProgressStreamer(whisper, samples.length / SAMPLE_RATE),
   })
 
-  return result.text.trim()
+  return (result.chunks ?? [])
+    .map(({ timestamp, text }) => ({ start: timestamp[0], text: text.trim() }))
+    .filter((segment) => segment.text !== '')
 }
 
 async function loadWhisper() {

@@ -36,3 +36,24 @@ progress {
 button + label {
   margin-top: 1rem;
 }
+
+main > button {
+  margin-top: 1rem;
+}
+
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: 1rem;
+  align-items: baseline;
+  margin-bottom: 0.5rem;
+}
+
+li button {
+  font-variant-numeric: tabular-nums;
+}

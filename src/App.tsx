@@ -1,7 +1,8 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { readSamples, SAMPLE_RATE } from './audio'
+import { readSamples } from './audio'
+import { formatTime } from './time'
 import { transcribe } from './transcribe'
-import type { Progress } from './whisper.worker'
+import type { Progress, Segment } from './whisper.worker'
 
 const STAGE_LABELS = {
   loading: 'Loading the speech model',
@@ -11,8 +12,9 @@ const STAGE_LABELS = {
 function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
-  const [transcript, setTranscript] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<Segment[] | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
+  const player = useRef<HTMLAudioElement>(null)
   const latestFile = useRef<File | null>(null)
   const isTranscribing = progress !== null
 
@@ -41,6 +43,13 @@ function App() {
     }
   }
 
+  function playFrom(seconds: number) {
+    if (!player.current) return
+
+    player.current.currentTime = seconds
+    player.current.play()
+  }
+
   return (
     <main>
       <h1>Oor</h1>
@@ -55,18 +64,12 @@ function App() {
         onChange={handleFileChange}
       />
 
-      {audioUrl && <audio controls src={audioUrl} />}
+      {audioUrl && <audio ref={player} controls src={audioUrl} />}
 
       {samples && (
-        <>
-          <p>
-            {(samples.length / SAMPLE_RATE).toFixed(1)} seconds of audio ={' '}
-            {samples.length.toLocaleString('en')} numbers
-          </p>
-          <button onClick={handleTranscribe} disabled={isTranscribing}>
-            Transcribe
-          </button>
-        </>
+        <button onClick={handleTranscribe} disabled={isTranscribing}>
+          Transcribe
+        </button>
       )}
 
       {progress && (
@@ -76,10 +79,23 @@ function App() {
         </label>
       )}
 
-      {transcript !== null && (
+      {transcript && (
         <section>
           <h2>Transcript</h2>
-          <p>{transcript || 'No speech found.'}</p>
+          {transcript.length === 0 && <p>No speech found.</p>}
+          <ol>
+            {transcript.map((segment, index) => (
+              <li key={index}>
+                <button
+                  aria-label={`Play from ${formatTime(segment.start)}`}
+                  onClick={() => playFrom(segment.start)}
+                >
+                  {formatTime(segment.start)}
+                </button>
+                <span>{segment.text}</span>
+              </li>
+            ))}
+          </ol>
         </section>
       )}
     </main>
