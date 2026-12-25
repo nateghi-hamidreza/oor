@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react'
+import AskModel from './AskModel'
 import { readSamples } from './audio'
 import { formatTime } from './time'
 import { transcribe } from './transcribe'
@@ -98,6 +99,8 @@ function App() {
           </ol>
         </section>
       )}
+
+      <AskModel />
     </main>
   )
 }
