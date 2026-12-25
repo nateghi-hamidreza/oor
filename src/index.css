@@ -13,3 +13,17 @@ main {
   margin: 0 auto;
   padding: 4rem 1.5rem;
 }
+
+label,
+audio {
+  display: block;
+}
+
+label {
+  margin-bottom: 0.5rem;
+}
+
+audio {
+  width: 100%;
+  margin-top: 1.5rem;
+}
