@@ -15,7 +15,8 @@ main {
 }
 
 label,
-audio {
+audio,
+progress {
   display: block;
 }
 
@@ -26,4 +27,12 @@ label {
 audio {
   width: 100%;
   margin-top: 1.5rem;
+}
+
+progress {
+  width: 100%;
+}
+
+button + label {
+  margin-top: 1rem;
 }

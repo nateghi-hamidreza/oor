@@ -1,13 +1,20 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { readSamples, SAMPLE_RATE } from './audio'
 import { transcribe } from './transcribe'
+import type { Progress } from './whisper.worker'
+
+const STAGE_LABELS = {
+  loading: 'Loading the speech model',
+  transcribing: 'Transcribing',
+}
 
 function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
   const [transcript, setTranscript] = useState<string | null>(null)
-  const [isTranscribing, setIsTranscribing] = useState(false)
+  const [progress, setProgress] = useState<Progress | null>(null)
   const latestFile = useRef<File | null>(null)
+  const isTranscribing = progress !== null
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -26,11 +33,11 @@ function App() {
   async function handleTranscribe() {
     if (!samples) return
 
-    setIsTranscribing(true)
+    setProgress({ stage: 'loading', fraction: 0 })
     try {
-      setTranscript(await transcribe(samples))
+      setTranscript(await transcribe(samples, setProgress))
     } finally {
-      setIsTranscribing(false)
+      setProgress(null)
     }
   }
 
@@ -57,9 +64,16 @@ function App() {
             {samples.length.toLocaleString('en')} numbers
           </p>
           <button onClick={handleTranscribe} disabled={isTranscribing}>
-            {isTranscribing ? 'Transcribing…' : 'Transcribe'}
+            Transcribe
           </button>
         </>
+      )}
+
+      {progress && (
+        <label>
+          {STAGE_LABELS[progress.stage]}: {Math.floor(progress.fraction * 100)}%
+          <progress value={progress.fraction} />
+        </label>
       )}
 
       {transcript !== null && (
