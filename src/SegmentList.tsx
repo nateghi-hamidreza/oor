@@ -3,7 +3,7 @@ import type { Segment } from './types'
 
 type Props = {
   segments: Segment[]
-  onPlayFrom: (seconds: number) => void
+  onPlayFrom?: (seconds: number) => void
 }
 
 function SegmentList({ segments, onPlayFrom }: Props) {
@@ -11,12 +11,16 @@ function SegmentList({ segments, onPlayFrom }: Props) {
     <ol>
       {segments.map((segment, index) => (
         <li key={index}>
-          <button
-            aria-label={`Play from ${formatTime(segment.start)}`}
-            onClick={() => onPlayFrom(segment.start)}
-          >
-            {formatTime(segment.start)}
-          </button>
+          {onPlayFrom ? (
+            <button
+              aria-label={`Play from ${formatTime(segment.start)}`}
+              onClick={() => onPlayFrom(segment.start)}
+            >
+              {formatTime(segment.start)}
+            </button>
+          ) : (
+            <span>{formatTime(segment.start)}</span>
+          )}
           <span>{segment.text}</span>
         </li>
       ))}

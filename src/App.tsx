@@ -1,11 +1,13 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { findActionItems } from './actions'
 import { readSamples } from './audio'
+import NoteList from './NoteList'
+import { deleteNote, loadNotes, newestFirst, saveNote } from './notes'
 import SegmentList from './SegmentList'
 import { summarize } from './summarize'
 import Summary from './Summary'
 import { transcribe } from './transcribe'
-import type { Progress, Segment } from './types'
+import type { Note, Progress } from './types'
 
 const STAGE_LABELS = {
   'loading-speech': 'Loading the speech model',
@@ -18,23 +20,27 @@ const STAGE_LABELS = {
 function App() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
-  const [transcript, setTranscript] = useState<Segment[] | null>(null)
-  const [summary, setSummary] = useState('')
+  const [notes, setNotes] = useState(loadNotes)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [liveSummary, setLiveSummary] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
   const player = useRef<HTMLAudioElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const latestFile = useRef<File | null>(null)
+
   const isBusy = progress !== null
+  const openNote = notes.find((note) => note.id === openId)
+  const transcript = openNote?.transcript
+  const summary = liveSummary || openNote?.summary
   const actionItems = findActionItems(transcript ?? [])
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file) return
 
-    if (audioUrl) URL.revokeObjectURL(audioUrl)
+    clearAudio()
     setAudioUrl(URL.createObjectURL(file))
-    setSamples(null)
-    setTranscript(null)
-    setSummary('')
+    setOpenId(null)
     latestFile.current = file
 
     const newSamples = await readSamples(file)
@@ -42,29 +48,71 @@ function App() {
   }
 
   async function handleTranscribe() {
-    if (!samples) return
+    const file = latestFile.current
+    if (!samples || !file) return
 
-    setTranscript(null)
-    setSummary('')
     setProgress({ stage: 'loading-speech', fraction: 0 })
     try {
-      setTranscript(await transcribe(samples, setProgress))
+      const note = {
+        id: openId ?? crypto.randomUUID(),
+        title: file.name,
+        createdAt: Date.now(),
+        transcript: await transcribe(samples, setProgress),
+        summary: '',
+      }
+      keepNote(note)
     } finally {
       setProgress(null)
     }
   }
 
   async function handleSummarize() {
-    if (!transcript) return
+    if (!openNote) return
 
-    setSummary('')
     setProgress({ stage: 'loading-language', fraction: 0 })
     try {
-      const lines = transcript.map((segment) => segment.text)
-      await summarize(lines, setProgress, setSummary)
+      const lines = openNote.transcript.map((segment) => segment.text)
+      let newSummary = ''
+      await summarize(lines, setProgress, (textSoFar) => {
+        newSummary = textSoFar
+        setLiveSummary(textSoFar)
+      })
+      keepNote({ ...openNote, summary: newSummary })
     } finally {
+      setLiveSummary('')
       setProgress(null)
     }
+  }
+
+  // Shows the note before saving it, so it's still on the page if saving fails.
+  function keepNote(note: Note) {
+    const otherNotes = notes.filter(({ id }) => id !== note.id)
+    setNotes([note, ...otherNotes].sort(newestFirst))
+    setOpenId(note.id)
+    saveNote(note)
+  }
+
+  function handleOpen(note: Note) {
+    if (note.id === openId) return
+
+    clearAudio()
+    if (fileInput.current) fileInput.current.value = ''
+    setOpenId(note.id)
+  }
+
+  function handleDelete(note: Note) {
+    if (!confirm(`Delete "${note.title}"? You can't undo this.`)) return
+
+    deleteNote(note.id)
+    setNotes(notes.filter(({ id }) => id !== note.id))
+  }
+
+  // A saved note has no audio, so the old recording has to go.
+  function clearAudio() {
+    if (audioUrl) URL.revokeObjectURL(audioUrl)
+    setAudioUrl(null)
+    setSamples(null)
+    latestFile.current = null
   }
 
   function playFrom(seconds: number) {
@@ -81,6 +129,7 @@ function App() {
 
       <label htmlFor="audio-file">Choose an audio file</label>
       <input
+        ref={fileInput}
         id="audio-file"
         type="file"
         accept="audio/*"
@@ -90,11 +139,13 @@ function App() {
 
       {audioUrl && <audio ref={player} controls src={audioUrl} />}
 
-      {samples && (
+      {(samples || transcript) && (
         <div className="actions">
-          <button onClick={handleTranscribe} disabled={isBusy}>
-            Transcribe
-          </button>
+          {samples && (
+            <button onClick={handleTranscribe} disabled={isBusy}>
+              Transcribe
+            </button>
+          )}
           {transcript && transcript.length > 0 && (
             <button onClick={handleSummarize} disabled={isBusy}>
               Summarize
@@ -112,13 +163,28 @@ function App() {
         </label>
       )}
 
+      {notes.length > 0 && (
+        <NoteList
+          notes={notes}
+          isOpen={!openNote}
+          isDisabled={isBusy}
+          onOpen={handleOpen}
+          onDelete={handleDelete}
+        />
+      )}
+
+      {openNote && <h2>{openNote.title}</h2>}
+
       {summary && <Summary text={summary} />}
 
       {transcript && transcript.length > 0 && (
         <section>
           <h2>Possible action items</h2>
           {actionItems.length === 0 && <p>No action items found.</p>}
-          <SegmentList segments={actionItems} onPlayFrom={playFrom} />
+          <SegmentList
+            segments={actionItems}
+            onPlayFrom={audioUrl ? playFrom : undefined}
+          />
         </section>
       )}
 
@@ -126,7 +192,10 @@ function App() {
         <section>
           <h2>Transcript</h2>
           {transcript.length === 0 && <p>No speech found.</p>}
-          <SegmentList segments={transcript} onPlayFrom={playFrom} />
+          <SegmentList
+            segments={transcript}
+            onPlayFrom={audioUrl ? playFrom : undefined}
+          />
         </section>
       )}
     </main>
