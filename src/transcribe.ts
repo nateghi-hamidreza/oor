@@ -1,23 +1,19 @@
-import {
-  pipeline,
-  type AutomaticSpeechRecognitionPipeline,
-} from '@huggingface/transformers'
+import type { WhisperReply } from './whisper.worker'
 
-let whisper: AutomaticSpeechRecognitionPipeline | null = null
+const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), {
+  type: 'module',
+})
 
-export async function transcribe(samples: Float32Array): Promise<string> {
-  whisper ??= await pipeline(
-    'automatic-speech-recognition',
-    'onnx-community/whisper-base',
-    { device: 'wasm', dtype: 'q8' },
-  )
+// Handles one recording at a time: the page disables its button while we work.
+export function transcribe(samples: Float32Array): Promise<string> {
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (event: MessageEvent<WhisperReply>) => {
+      const reply = event.data
+      if ('error' in reply) reject(new Error(reply.error))
+      else resolve(reply.text)
+    }
+    worker.onerror = (event) => reject(new Error(event.message))
 
-  const result = await whisper(samples, {
-    language: 'en',
-    chunk_length_s: 30,
-    stride_length_s: 5,
-    return_timestamps: true,
+    worker.postMessage(samples)
   })
-
-  return result.text.trim()
 }
