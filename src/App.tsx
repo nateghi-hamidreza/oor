@@ -10,7 +10,8 @@ const STAGE_LABELS = {
   'loading-speech': 'Loading the speech model',
   transcribing: 'Transcribing',
   'loading-language': 'Loading the language model',
-  summarizing: 'Summarizing',
+  'reading-parts': 'Reading the meeting in parts',
+  summarizing: 'Writing the summary',
 }
 
 function App() {
@@ -57,8 +58,8 @@ function App() {
     setSummary('')
     setProgress({ stage: 'loading-language', fraction: 0 })
     try {
-      const text = transcript.map((segment) => segment.text).join(' ')
-      await summarize(text, setProgress, setSummary)
+      const lines = transcript.map((segment) => segment.text)
+      await summarize(lines, setProgress, setSummary)
     } finally {
       setProgress(null)
     }

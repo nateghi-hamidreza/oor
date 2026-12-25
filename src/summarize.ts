@@ -7,7 +7,7 @@ const worker = new Worker(new URL('./summary.worker.ts', import.meta.url), {
 
 // Handles one transcript at a time: the page disables its buttons while we work.
 export function summarize(
-  transcript: string,
+  transcript: string[],
   onProgress: (progress: Progress) => void,
   onText: (textSoFar: string) => void,
 ): Promise<void> {
