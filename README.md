@@ -12,3 +12,9 @@ npm run dev
 ```
 
 Then open the address shown in the terminal, usually http://localhost:5173.
+
+## Test it
+
+```bash
+npm test
+```
