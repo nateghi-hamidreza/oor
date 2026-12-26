@@ -3,13 +3,15 @@ export type Segment = {
   text: string
 }
 
+export type Stage =
+  | 'loading-speech'
+  | 'transcribing'
+  | 'loading-language'
+  | 'reading-parts'
+  | 'summarizing'
+
 export type Progress = {
-  stage:
-    | 'loading-speech'
-    | 'transcribing'
-    | 'loading-language'
-    | 'reading-parts'
-    | 'summarizing'
+  stage: Stage
   fraction?: number // from 0 to 1, left out when we can't know it
 }
 

@@ -39,6 +39,13 @@ progress {
   margin: 1rem 0;
 }
 
+.error {
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+  color: light-dark(#a11212, #ff9d9d);
+}
+
 ol {
   padding: 0;
   list-style: none;

@@ -1,15 +1,22 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { findActionItems } from './actions'
 import { readSamples } from './audio'
+import {
+  NO_LANGUAGE_MODEL,
+  NOT_SAVED,
+  STAGE_ERRORS,
+  UNREADABLE_FILE,
+} from './errors'
 import NoteList from './NoteList'
 import { deleteNote, loadNotes, newestFirst, saveNote } from './notes'
 import SegmentList from './SegmentList'
 import { summarize } from './summarize'
 import Summary from './Summary'
+import { canRunLanguageModel } from './support'
 import { transcribe } from './transcribe'
-import type { Note, Progress } from './types'
+import type { Note, Progress, Stage } from './types'
 
-const STAGE_LABELS = {
+const STAGE_LABELS: Record<Stage, string> = {
   'loading-speech': 'Loading the speech model',
   transcribing: 'Transcribing',
   'loading-language': 'Loading the language model',
@@ -24,6 +31,7 @@ function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [liveSummary, setLiveSummary] = useState('')
   const [progress, setProgress] = useState<Progress | null>(null)
+  const [error, setError] = useState('')
   const player = useRef<HTMLAudioElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const latestFile = useRef<File | null>(null)
@@ -38,50 +46,84 @@ function App() {
     const file = event.target.files?.[0]
     if (!file) return
 
+    setError('')
     clearAudio()
     setAudioUrl(URL.createObjectURL(file))
     setOpenId(null)
     latestFile.current = file
 
-    const newSamples = await readSamples(file)
-    if (latestFile.current === file) setSamples(newSamples)
+    try {
+      const newSamples = await readSamples(file)
+      if (latestFile.current === file) setSamples(newSamples)
+    } catch (error) {
+      if (latestFile.current !== file) return
+      clearAudio()
+      showError(UNREADABLE_FILE, error)
+    }
   }
 
   async function handleTranscribe() {
     const file = latestFile.current
     if (!samples || !file) return
 
-    setProgress({ stage: 'loading-speech', fraction: 0 })
-    try {
-      const note = {
+    await runModel('loading-speech', async (onProgress) => {
+      const transcript = await transcribe(samples, onProgress)
+      keepNote({
         id: openId ?? crypto.randomUUID(),
         title: file.name,
         createdAt: Date.now(),
-        transcript: await transcribe(samples, setProgress),
+        transcript,
         summary: '',
-      }
-      keepNote(note)
-    } finally {
-      setProgress(null)
-    }
+      })
+    })
   }
 
   async function handleSummarize() {
     if (!openNote) return
 
     setProgress({ stage: 'loading-language', fraction: 0 })
-    try {
+    if (!(await canRunLanguageModel())) {
+      setProgress(null)
+      setError(NO_LANGUAGE_MODEL)
+      return
+    }
+
+    await runModel('loading-language', async (onProgress) => {
       const lines = openNote.transcript.map((segment) => segment.text)
       let newSummary = ''
-      await summarize(lines, setProgress, (textSoFar) => {
+      await summarize(lines, onProgress, (textSoFar) => {
         newSummary = textSoFar
         setLiveSummary(textSoFar)
       })
       keepNote({ ...openNote, summary: newSummary })
+    })
+    setLiveSummary('')
+  }
+
+  // Remembers the last stage, so the message can say what went wrong.
+  async function runModel(
+    firstStage: Stage,
+    run: (onProgress: (progress: Progress) => void) => Promise<void>,
+  ) {
+    let stage = firstStage
+    setError('')
+    setProgress({ stage, fraction: 0 })
+    try {
+      await run((progress) => {
+        stage = progress.stage
+        setProgress(progress)
+      })
+    } catch (error) {
+      showError(STAGE_ERRORS[stage], error)
     } finally {
-      setLiveSummary('')
       setProgress(null)
     }
+  }
+
+  // The visitor gets a clear message, and the console keeps the details.
+  function showError(message: string, error: unknown) {
+    console.error(error)
+    setError(message)
   }
 
   // Shows the note before saving it, so it's still on the page if saving fails.
@@ -89,12 +131,17 @@ function App() {
     const otherNotes = notes.filter(({ id }) => id !== note.id)
     setNotes([note, ...otherNotes].sort(newestFirst))
     setOpenId(note.id)
-    saveNote(note)
+    try {
+      saveNote(note)
+    } catch (error) {
+      showError(NOT_SAVED, error)
+    }
   }
 
   function handleOpen(note: Note) {
     if (note.id === openId) return
 
+    setError('')
     clearAudio()
     if (fileInput.current) fileInput.current.value = ''
     setOpenId(note.id)
@@ -103,8 +150,8 @@ function App() {
   function handleDelete(note: Note) {
     if (!confirm(`Delete "${note.title}"? You can't undo this.`)) return
 
-    deleteNote(note.id)
     setNotes(notes.filter(({ id }) => id !== note.id))
+    deleteNote(note.id)
   }
 
   // A saved note has no audio, so the old recording has to go.
@@ -161,6 +208,12 @@ function App() {
             `: ${Math.floor(progress.fraction * 100)}%`}
           <progress value={progress.fraction} />
         </label>
+      )}
+
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
       )}
 
       {notes.length > 0 && (

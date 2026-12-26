@@ -4,10 +4,16 @@ import type { Note } from './types'
 const PREFIX = 'oor-note:'
 
 export function loadNotes(): Note[] {
-  return Object.keys(localStorage)
-    .filter((key) => key.startsWith(PREFIX))
-    .map((key): Note => JSON.parse(localStorage.getItem(key)!))
-    .sort(newestFirst)
+  try {
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(PREFIX))
+      .map((key): Note => JSON.parse(localStorage.getItem(key)!))
+      .sort(newestFirst)
+  } catch (error) {
+    // Some privacy settings block the storage. The rest of Oor still works.
+    console.error(error)
+    return []
+  }
 }
 
 export function newestFirst(a: Note, b: Note): number {
