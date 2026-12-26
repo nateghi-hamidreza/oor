@@ -91,9 +91,9 @@ async function write(
 }
 
 function createMeetingPrompt(transcript: string): string {
-  return `Summarize this meeting in short bullet points, at most 6. Use only facts from the text. Keep the names and dates that are mentioned.
+  return `${transcript}
 
-${transcript}`
+What was this meeting about, and what was decided? Answer with at most 6 short bullet points. Use only facts from the text. Keep the names and dates that are mentioned.`
 }
 
 function createPartPrompt(part: string): string {

@@ -1,7 +1,8 @@
 export const SAMPLE_RATE = 16_000
 
-export async function readSamples(file: File): Promise<Float32Array> {
-  const bytes = await file.arrayBuffer()
+export async function readSamples(url: string): Promise<Float32Array> {
+  const response = await fetch(url)
+  const bytes = await response.arrayBuffer()
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE)
   const audio = await context.decodeAudioData(bytes)
 

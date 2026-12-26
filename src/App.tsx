@@ -3,18 +3,20 @@ import { findActionItems } from './actions'
 import { readSamples } from './audio'
 import {
   NO_LANGUAGE_MODEL,
+  NO_SAMPLE_AUDIO,
   NOT_SAVED,
   STAGE_ERRORS,
   UNREADABLE_FILE,
 } from './errors'
 import NoteList from './NoteList'
 import { deleteNote, loadNotes, newestFirst, saveNote } from './notes'
+import { createSampleNote, SAMPLE_AUDIO } from './sample'
 import SegmentList from './SegmentList'
 import { summarize } from './summarize'
 import Summary from './Summary'
 import { canRunLanguageModel } from './support'
 import { transcribe } from './transcribe'
-import type { Note, Progress, Stage } from './types'
+import type { Note, Progress, Recording, Stage } from './types'
 
 const STAGE_LABELS: Record<Stage, string> = {
   'loading-speech': 'Loading the speech model',
@@ -25,7 +27,7 @@ const STAGE_LABELS: Record<Stage, string> = {
 }
 
 function App() {
-  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [audio, setAudio] = useState<Recording | null>(null)
   const [samples, setSamples] = useState<Float32Array | null>(null)
   const [notes, setNotes] = useState(loadNotes)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -34,7 +36,7 @@ function App() {
   const [error, setError] = useState('')
   const player = useRef<HTMLAudioElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const latestFile = useRef<File | null>(null)
+  const latestAudio = useRef<Recording | null>(null)
 
   const isBusy = progress !== null
   const openNote = notes.find((note) => note.id === openId)
@@ -47,30 +49,41 @@ function App() {
     if (!file) return
 
     setError('')
-    clearAudio()
-    setAudioUrl(URL.createObjectURL(file))
     setOpenId(null)
-    latestFile.current = file
+    const url = URL.createObjectURL(file)
+    await openAudio({ url, title: file.name }, UNREADABLE_FILE)
+  }
+
+  async function handleSample() {
+    setError('')
+    clearFileInput()
+    keepNote(createSampleNote())
+    await openAudio(SAMPLE_AUDIO, NO_SAMPLE_AUDIO)
+  }
+
+  async function openAudio(newAudio: Recording, errorMessage: string) {
+    clearAudio()
+    setAudio(newAudio)
+    latestAudio.current = newAudio
 
     try {
-      const newSamples = await readSamples(file)
-      if (latestFile.current === file) setSamples(newSamples)
+      const newSamples = await readSamples(newAudio.url)
+      if (latestAudio.current === newAudio) setSamples(newSamples)
     } catch (error) {
-      if (latestFile.current !== file) return
+      if (latestAudio.current !== newAudio) return
       clearAudio()
-      showError(UNREADABLE_FILE, error)
+      showError(errorMessage, error)
     }
   }
 
   async function handleTranscribe() {
-    const file = latestFile.current
-    if (!samples || !file) return
+    if (!samples || !audio) return
 
     await runModel('loading-speech', async (onProgress) => {
       const transcript = await transcribe(samples, onProgress)
       keepNote({
         id: openId ?? crypto.randomUUID(),
-        title: file.name,
+        title: audio.title,
         createdAt: Date.now(),
         transcript,
         summary: '',
@@ -143,7 +156,7 @@ function App() {
 
     setError('')
     clearAudio()
-    if (fileInput.current) fileInput.current.value = ''
+    clearFileInput()
     setOpenId(note.id)
   }
 
@@ -156,10 +169,14 @@ function App() {
 
   // A saved note has no audio, so the old recording has to go.
   function clearAudio() {
-    if (audioUrl) URL.revokeObjectURL(audioUrl)
-    setAudioUrl(null)
+    if (audio) URL.revokeObjectURL(audio.url)
+    setAudio(null)
     setSamples(null)
-    latestFile.current = null
+    latestAudio.current = null
+  }
+
+  function clearFileInput() {
+    if (fileInput.current) fileInput.current.value = ''
   }
 
   function playFrom(seconds: number) {
@@ -184,7 +201,16 @@ function App() {
         onChange={handleFileChange}
       />
 
-      {audioUrl && <audio ref={player} controls src={audioUrl} />}
+      <p>
+        No recording at hand?{' '}
+        <button onClick={handleSample} disabled={isBusy}>
+          Try a sample meeting
+        </button>
+        <br />
+        <small>It opens right away, with a result that Oor made earlier.</small>
+      </p>
+
+      {audio && <audio ref={player} controls src={audio.url} />}
 
       {(samples || transcript) && (
         <div className="actions">
@@ -236,7 +262,7 @@ function App() {
           {actionItems.length === 0 && <p>No action items found.</p>}
           <SegmentList
             segments={actionItems}
-            onPlayFrom={audioUrl ? playFrom : undefined}
+            onPlayFrom={audio ? playFrom : undefined}
           />
         </section>
       )}
@@ -247,7 +273,7 @@ function App() {
           {transcript.length === 0 && <p>No speech found.</p>}
           <SegmentList
             segments={transcript}
-            onPlayFrom={audioUrl ? playFrom : undefined}
+            onPlayFrom={audio ? playFrom : undefined}
           />
         </section>
       )}

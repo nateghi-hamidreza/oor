@@ -1,3 +1,8 @@
+export type Recording = {
+  url: string
+  title: string
+}
+
 export type Segment = {
   start: number // in seconds
   text: string
